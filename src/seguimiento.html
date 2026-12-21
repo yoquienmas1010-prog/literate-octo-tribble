@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Seguimiento de pedido</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#FFF8F1;color:#2A1A10}
+.top{background:linear-gradient(135deg,#C2410C,#F97316 60%,#FDBA74);color:#fff;padding:22px 18px 70px;text-align:center;border-radius:0 0 32px 32px}
+.top img{width:56px;height:56px;border-radius:16px;background:#fff;object-fit:contain;margin-bottom:6px}.top h1{margin:0;font-size:22px}.top p{margin:4px 0 0;opacity:.9;font-size:13px}
+.wrap{max-width:520px;margin:-52px auto 30px;padding:0 14px}.card{background:#fff;border:1px solid #F3E4D6;border-radius:24px;padding:18px;margin-bottom:14px;box-shadow:0 6px 18px rgba(67,20,7,.08)}
+.big{font-size:24px;font-weight:800;margin:0}.sub{color:#7A6558;font-size:14px;margin-top:4px}
+.steps{margin:16px 0 0;padding:0;list-style:none}.steps li{display:flex;gap:12px;align-items:center;padding:9px 0;position:relative;color:#B4A294;font-weight:600}
+.steps li:not(:last-child):after{content:"";position:absolute;left:13px;top:36px;height:20px;width:2px;background:#F3E4D6}
+.dot{width:28px;height:28px;border-radius:50%;background:#FBF1E7;display:flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+.steps li.ok{color:#2A1A10}.steps li.ok .dot{background:#F97316;color:#fff}.steps li.now .dot{box-shadow:0 0 0 5px #FFEDD5;background:#F97316;color:#fff}
+.steps li.now{color:#C2410C;font-weight:800}.steps small{display:block;font-weight:500;color:#7A6558}
+.row{display:flex;justify-content:space-between;padding:6px 0;font-size:14px}.tot{font-size:18px;font-weight:800;border-top:1px dashed #F3E4D6;margin-top:6px;padding-top:10px}
+.bad{background:#FCE8E7;color:#D9443F;border-radius:16px;padding:14px;font-weight:700}.foot{text-align:center;color:#B4A294;font-size:12px}
+a.btn{display:block;text-align:center;background:#F97316;color:#fff;text-decoration:none;font-weight:800;border-radius:16px;padding:13px;margin-top:10px}
+</style></head><body>
+<div class="top"><img id="logo" alt="" hidden><h1 id="neg">Seguimiento de pedido</h1><p id="num"></p></div>
+<div class="wrap"><div id="app" class="card"><p class="sub">Cargando…</p></div><div id="det"></div><p class="foot">Esta página se actualiza sola cada 20 segundos.</p></div>
+<script>
+var T=location.pathname.split('/').pop(),PASOS=[['pendiente','Pedido recibido'],['confirmado','Pedido confirmado'],['preparando','En preparación'],['listo','Listo para salir'],['en_camino','En camino hacia ti'],['entregado','Entregado']];
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function hora(s){return String(s||'').slice(11,16)}
+function fmt(e,n){var d=Number(e.decimales),p=Number(n).toFixed(d).split('.'),m=p[0].replace(/\B(?=(\d{3})+(?!\d))/g,e.sep_miles||',');var v=m+(d?(e.sep_decimal||'.')+p[1]:'');return e.simbolo_posicion==='despues'?v+' '+e.moneda_simbolo:e.moneda_simbolo+' '+v}
+function pintar(d){
+  document.title='Pedido '+d.numero;document.getElementById('neg').textContent=d.empresa.nombre_comercial;document.getElementById('num').textContent='Pedido '+d.numero;
+  if(d.empresa.logo){var l=document.getElementById('logo');l.src=d.empresa.logo;l.hidden=false}
+  var h={};d.historial.forEach(function(x){h[x.estado]=hora(x.fecha)});var idx=PASOS.map(function(p){return p[0]}).indexOf(d.estado),html='';
+  if(d.estado==='cancelado'){html='<p class="big">Pedido cancelado</p><div class="bad" style="margin-top:12px">'+esc(d.motivo||'El pedido fue cancelado.')+'</div>'+(d.empresa.telefono?'<a class="btn" href="tel:'+esc(d.empresa.telefono)+'">Llamar al local</a>':'')}
+  else{
+    var tit=d.estado==='entregado'?'¡Pedido entregado!':d.estado==='en_camino'?'Tu pedido va en camino':d.estado==='listo'?'Tu pedido está listo':d.estado==='preparando'?'Estamos preparando tu pedido':d.estado==='confirmado'?'Pedido confirmado':'Pedido recibido';
+    var sub='';if(d.estado!=='entregado'){var f=new Date(String(d.fecha).replace(' ','T')),a=new Date(String(d.ahora).replace(' ','T')),rest=Math.min(Math.round(d.minutos_estimados-(a-f)/60000),d.minutos_estimados);sub=rest>0?'Llegada estimada en ~'+rest+' min':'Tu pedido llegará en breve'}else sub='Entregado a las '+hora(d.fecha_entrega)+'. ¡Buen provecho!';
+    if(d.tipo==='recojo'&&d.estado!=='entregado')sub='Recojo en el local';
+    html='<p class="big">'+tit+'</p><p class="sub">'+sub+'</p>';
+    if(d.repartidor&&(d.estado==='en_camino'||d.estado==='entregado'))html+='<p class="sub">🛵 Repartidor: <b>'+esc(d.repartidor)+'</b></p>';
+    html+='<ul class="steps">'+PASOS.filter(function(p){return !(d.tipo==='recojo'&&p[0]==='en_camino')}).map(function(p,i){var k=PASOS.map(function(q){return q[0]}).indexOf(p[0]);var c=k<idx||d.estado==='entregado'?'ok':k===idx?'now':'';return '<li class="'+c+'"><span class="dot">'+(c==='ok'?'✓':(k+1))+'</span><span>'+p[1]+(h[p[0]]?'<small>'+h[p[0]]+'</small>':'')+'</span></li>'}).join('')+'</ul>';
+  }
+  document.getElementById('app').innerHTML=html;
+  var e=d.empresa,r='<div class="card"><b>Tu pedido</b>'+d.items.map(function(i){return '<div class="row"><span>'+Number(i.cantidad)+'× '+esc(i.nombre)+'</span></div>'}).join('')+
+   '<div class="row" style="border-top:1px dashed #F3E4D6;margin-top:6px"><span>Subtotal</span><span>'+fmt(e,d.subtotal)+'</span></div>'+(d.descuento>0?'<div class="row"><span>Descuento</span><span>− '+fmt(e,d.descuento)+'</span></div>':'')+
+   '<div class="row"><span>Envío</span><span>'+fmt(e,d.envio)+'</span></div><div class="row tot"><span>Total</span><span>'+fmt(e,d.total)+'</span></div></div>';
+  document.getElementById('det').innerHTML=r;
+}
+function cargar(){fetch('/api/seguimiento/'+T).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error);return j})}).then(pintar).catch(function(e){document.getElementById('app').innerHTML='<div class="bad">'+esc(e.message||'No se pudo cargar')+'</div>'})}
+cargar();setInterval(cargar,20000);
+</script></body></html>
